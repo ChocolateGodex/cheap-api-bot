@@ -4,26 +4,51 @@
 
 **Cheap API Bot — 11 platforms, click-by-click.**
 
-[Best pick](#-best-pick) · [Compare](#-compare-all) · [Platforms](#-platform-guides) · [Troubleshooting](#-troubleshooting)
+[Best pick](#-best-pick) · [Compare](#-compare-all) · [Platforms](#-platform-guides) · [Stop the sleep](#-stop-the-sleep--platform-by-platform) · [Troubleshooting](#-troubleshooting)
 
 </div>
 
 ---
 
-## ⚠️ Read this first — the SQLite trap
+## ⚠️ Two things to know before you start
 
-This bot keeps **users, wallets, orders and deposits** in `cheapapi_bot.db`
-(SQLite). That file sits next to `bot.py`. **If a host wipes its filesystem on
-restart, every user's balance is gone.**
+### 1. This bot polls, it doesn't serve
 
-Also: this bot uses **polling** (`getUpdates`), not webhooks. It needs a process
-that runs forever — not a request-triggered function.
+It uses `getUpdates` — a process that must run forever. That rules out
+**serverless** hosts (Vercel, Cloudflare Workers, Deno Deploy, Cloud Run): they
+only run when a request arrives. Panel hosts, containers and VPS all work.
 
-| Platform type | Works? |
+### 2. Its database is a file
+
+`wallets`, `orders`, `deposits` — all in `cheapapi_bot.db` (SQLite), sitting next
+to `bot.py`. **If a host wipes its disk on restart, every balance is gone.**
+
+**How to protect it — pick whichever applies:**
+
+| Your host | What to do |
 |---|---|
-| Always-on container / panel / VPS | ✅ yes |
-| Serverless (Vercel, Cloudflare, Deno Deploy, Cloud Run) | ❌ polling needs a permanent process |
-| Free web service that sleeps (Render, Koyeb) | ❌ goes offline |
+| Bot-Hosting · WispByte · Pella · Serv00 · VPS · Oracle | Nothing — the disk persists ✅ |
+| JustRunMy · Leapcell | Set a daily backup (below) |
+| Railway | Attach a volume: `railway volume add --mount-path /data` then `DB_PATH=/data/cheapapi_bot.db` |
+| Render | Paid disk at `/var/data` + `DB_PATH=/var/data/cheapapi_bot.db` |
+| Fly.io | `fly volumes create bot_data --size 1` + mount at `/app/data` |
+| Heroku | Ephemeral — no fix without Postgres. Prefer another host |
+
+**Daily backup — 3 ways:**
+
+```bash
+# 1. cron (any Linux host)
+0 3 * * * cp /opt/cheapapi-bot/cheapapi_bot.db /opt/cheapapi-bot/backup-$(date +\%F).db
+
+# 2. right now, manually
+cp cheapapi_bot.db backup-$(date +%F).db
+
+# 3. inside the bot
+#    Admin panel → 💾 Backup → file Telegram pe aa jayegi
+```
+
+> On Render/Koyeb free web services the disk is wiped on **every deploy** — so
+> download a backup before you push an update.
 
 ---
 
@@ -54,9 +79,9 @@ that runs forever — not a request-triggered function.
 | **Leapcell** | [leapcell.io](https://leapcell.io) | 3 vCPU · 4 GB | ❌ | ⚠️ check | No | ✅ Generous |
 | **Serv00** | [serv00.com](https://serv00.com) | 512 MB · 3 GB (FreeBSD) | ❌ | ✅ | No | ⚠️ FreeBSD quirks |
 | **Railway** | [railway.com](https://railway.com) | $5 credit | ❌ | ✅ w/ volume | Yes | ✅ Great |
-| **Render** | [render.com](https://render.com) | worker only (paid) | ⚠️ web sleeps 15m | ❌ without disk | Yes | ⚠️ paid disk needed |
+| **Render** | [render.com](https://render.com) | web (free) / worker (paid) | ✅ fixable (run.py) | ⚠️ paid disk | Yes | ⚠️ see [Path A/B](#-render) |
 | **Fly.io** | [fly.io](https://fly.io) | ❌ none | ❌ | ✅ w/ volume | Yes | 💰 ~$3/mo |
-| **Heroku** | [heroku.com](https://heroku.com) | ❌ none | ❌ Eco sleeps | ✅ | Yes | 💰 ~$5/mo |
+| **Heroku** | [heroku.com](https://heroku.com) | ❌ none | ✅ fixable (run.py) | ❌ ephemeral | Yes | 💰 ~$5/mo |
 | **Oracle Cloud** | [oracle.com/cloud/free](https://www.oracle.com/cloud/free/) | 4 ARM · 24 GB **forever** | ❌ | ✅ | Yes (verify) | 🏆 Best overall |
 | **Hetzner** | [hetzner.com](https://www.hetzner.com) | ❌ | ❌ | ✅ | Yes | 💰 €4/mo, excellent |
 | **Any VPS** | DigitalOcean, Contabo… | ❌ | ❌ | ✅ | Yes | ✅ Full control |
@@ -485,10 +510,58 @@ railway up
 
 🔗 **<https://render.com>** · worker = paid · free web service **sleeps + wipes**
 
-> **Honest warning:** Render's free *web service* sleeps after 15 minutes and
-> loses the filesystem on every deploy. A polling bot on it will be offline half
-> the time and lose all balances. **Use a paid worker + disk, or pick another
-> platform.**
+Render's free tier sleeps after 15 minutes. **Two ways to fix it:**
+
+- **Free:** deploy as a *Web Service* with `python run.py` + a free pinger on
+  `/health` → [Stop the sleep → Render](#-render)
+- **Paid:** deploy as a *Worker* (never sleeps) + a 1 GB disk (data survives) →
+  the blueprint below
+
+Pick A if you have $0. Pick B if you have ~$7/month and want it bulletproof.
+
+### Path A — Free, no sleep (web service + run.py)
+
+**1.** Push the repo (already contains `run.py`)
+
+**2.** <https://render.com> → **New** → **Web Service**
+
+**3.** Connect repo · Runtime **Python 3**
+
+**4.** Build Command:
+
+```bash
+pip install -r requirements.txt
+```
+
+**5.** Start Command:
+
+```bash
+python run.py
+```
+
+**6.** **Environment** →
+
+```
+BOT_TOKEN         = 123456789:AA...
+CHEAP_API_KEY     = sk_live_...
+ADMIN_IDS         = 5551234567
+UPI_ID            = myshop@upi
+SUPPORT_USERNAME  = @mysupport
+KEEPALIVE_URL     = https://your-app.onrender.com
+```
+
+> `KEEPALIVE_URL` must be your own Render URL — copy it after the first deploy,
+> paste it in Environment, and Render auto-restarts.
+
+**7.** Free pinger so 15-minute sleep never triggers:
+
+- <https://cron-job.org> → new cronjob → URL `https://your-app.onrender.com/health`
+  → every **5 minutes**
+
+> The free filesystem is wiped on redeploy → **take DB backups**
+> (Admin panel → Backup, or `cp cheapapi_bot.db backup.db`).
+
+### Path B — Paid Worker + disk (recommended)
 
 ### Steps (Blueprint — recommended)
 
@@ -593,16 +666,52 @@ fly deploy
 fly logs
 ```
 
+### Stop the idle shutdown
+
+Fly machines stop when idle **by default**. This is the single most important
+step — without it your bot sleeps constantly.
+
+Edit `fly.toml`:
+
+```toml
+app = "cheapapi-bot"
+primary_region = "bom"
+
+[build]
+
+[[mounts]]
+  source = "bot_data"
+  destination = "/app/data"
+
+[env]
+  DB_PATH = "/app/data/cheapapi_bot.db"
+
+# ── keep it awake ──
+auto_stop_machines = false
+min_machines_running = 1
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1
+```
+
+Then:
+
+```bash
+fly deploy
+fly scale count 1
+fly status     # should show 1 machine "started"
+```
+
+**Remove the `[http_service]` block** if `fly launch` added one — this bot
+doesn't need inbound HTTP.
+
 ### Tips
 
 - `fly launch` repo ka `Dockerfile` use karega ✅
-- No HTTP service chahiye → `fly.toml` me `[http_service]` block **hata do**
-- `auto_stop_machines` ko `false` karo warna bot so jayega:
-
-```toml
-auto_stop_machines = false
-min_machines_running = 1
-```
+- `fly logs` se live output dekho
+- Cost: ~$3/mo for 512 MB always-on
 
 ---
 
@@ -665,12 +774,34 @@ heroku ps:scale web=0 worker=1
 heroku logs --tail
 ```
 
-### Tips
+### Stop the 30-minute sleep
 
-- Heroku dynos ka filesystem **ephemeral** hai — restart pe DB khatam.
-  Heroku Postgres use karna padega (bot SQLite-only hai). **Isliye Heroku avoid
-  karo** unless you don't mind losing balances.
-- Eco dynos sleep after 30 min inactivity.
+Eco dynos sleep after 30 min of no traffic. Fix:
+
+**1.** `Procfile` change karo (`python run.py` instead of `bot.py`):
+
+```
+web: python run.py
+```
+
+**2.** Config var:
+
+```bash
+heroku config:set KEEPALIVE_URL=https://cheapapi-bot.herokuapp.com
+```
+
+**3.** Scale as a web dyno (not worker) so Heroku routes HTTP to it:
+
+```bash
+heroku ps:scale web=1 worker=0
+```
+
+**4.** Free pinger: <https://uptimerobot.com> → monitor
+`https://cheapapi-bot.herokuapp.com/health` every **5 minutes**
+
+> Even awake, Heroku's filesystem is **ephemeral** — DB resets on every restart.
+> Add Heroku Postgres (bot is SQLite-only, so this needs code changes) or use
+> another platform.
 
 ---
 
@@ -810,6 +941,198 @@ Ya compose:
 docker compose up -d
 docker compose logs -f
 ```
+
+---
+
+## 😴 Stop the sleep — platform by platform
+
+Free tiers sleep when nothing hits them. This bot **polls Telegram**, so if the
+host sleeps the bot goes silent. Here's how to keep it awake on each platform.
+
+Two tools you can use:
+
+1. **`run.py`** (included in this repo) — a launcher that serves `/health` and
+   pings its own public URL so the platform never marks it idle.
+2. **External uptime pingers** — free services that hit your URL on a schedule.
+
+---
+
+### Option 1 — `run.py` (works on Render, Koyeb, Railway, Heroku)
+
+Change the start command from `python bot.py` to:
+
+```bash
+python run.py
+```
+
+Then set one more env var:
+
+```ini
+KEEPALIVE_URL=https://your-app.onrender.com   # your public URL, no trailing slash
+```
+
+That's it. `run.py`:
+
+- binds `$PORT` and answers `GET /health` with `{"status":"ok"}`
+- pings `<KEEPALIVE_URL>/health` every 4 minutes
+- runs `bot.main()` in a thread — **bot.py is never modified**
+- keeps `/health` alive even if the bot itself fails to start (so you can debug)
+
+Tune the interval if your platform allows it:
+
+```ini
+KEEPALIVE_INTERVAL=180    # seconds, default 240
+```
+
+> **Check it works:** open `https://your-app.onrender.com/health` in a browser.
+> You should see `uptime_seconds` climbing every time you refresh.
+
+---
+
+### Option 2 — External pingers (zéro code, works anywhere)
+
+Free services that hit a URL every N minutes:
+
+| Service | Link | Free limit | Notes |
+|---|---|---|---|
+| **UptimeRobot** | [uptimerobot.com](https://uptimerobot.com) | 50 monitors · **5 min** interval | Most reliable, classic choice |
+| **cron-job.org** | [cron-job.org](https://cron-job.org) | unlimited · **1 min** interval | Fastest free interval |
+| **Better Stack** | [betterstack.com/uptime](https://betterstack.com/uptime) | 10 monitors · 3 min | Nice dashboards |
+| **Freshping** | [freshworks.com/freshping](https://www.freshworks.com/freshping/) | 50 monitors · 1 min | Good for many bots |
+
+**Setup (UptimeRobot — 2 minutes):**
+
+1. Sign up free at <https://uptimerobot.com>
+2. **Add New Monitor**
+3. Monitor Type → **HTTP(s)**
+4. Friendly Name → `cheap-api-bot`
+5. URL → `https://your-app.onrender.com/health`
+6. Monitoring Interval → **5 minutes**
+7. **Create Monitor**
+
+**Setup (cron-job.org — 1 minute, faster interval):**
+
+1. Sign up at <https://cron-job.org>
+2. **Create cronjob**
+3. Title → `keepalive`
+4. URL → `https://your-app.onrender.com/health`
+5. Schedule → **every 1 minute**
+6. **Create**
+
+> ⚠️ Render free web services sleep after **15 min**, so a 5-minute pinger is
+> enough. Koyeb sleeps after **1 hour**, so even hourly works.
+
+---
+
+### Option 3 — Platform-specific tricks
+
+#### Render
+
+Render's free **web service** sleeps after 15 minutes. Two ways out:
+
+**A. Use `run.py` + a pinger (free)**
+
+```
+Start Command: python run.py
+KEEPALIVE_URL: https://your-app.onrender.com
+```
+
+plus UptimeRobot hitting `/health` every 5 min. Free, works, but the service
+still restarts occasionally and **the disk is wiped** — so keep DB backups.
+
+**B. Upgrade to a paid Worker (no sleep, with disk)**
+
+`render.yaml` in this repo already does this — `type: worker` + 1 GB disk.
+Worker never sleeps because there is no "idle" concept for a background process.
+
+```ini
+DB_PATH=/var/data/cheapapi_bot.db
+```
+
+#### Koyeb
+
+Free instance sleeps after **1 hour** without traffic.
+
+**Fix:** deploy as **Web Service** with `run.py`, then:
+
+```
+Start Command: python run.py
+KEEPALIVE_URL: https://your-app.koyeb.app
+PORT: 8000
+```
+
+Koyeb gives `$PORT` automatically — `run.py` reads it. Add a UptimeRobot monitor
+at 5-minute interval. Koyeb also has a **"Scale to zero"** toggle in service
+settings — **turn it off**.
+
+#### Railway
+
+Railway doesn't sleep while you have credit, but free/trial projects can.
+Turn off "Serverless" / app sleeping in service settings:
+
+**Service → Settings → Deploy → uncheck "Serverless"**
+
+If you're on the trial plan, add `run.py` + pinger as insurance.
+
+#### Heroku
+
+Eco dynos sleep after **30 minutes** of inactivity.
+
+```bash
+heroku ps:scale web=1 worker=0
+```
+
+Then set the start command to `python run.py` (via Procfile) and ping the
+`*.herokuapp.com/health` URL with UptimeRobot every 5 min.
+
+> Even awake, Heroku's filesystem is ephemeral — balance reset on every restart.
+> Unless you add Postgres, prefer another platform.
+
+#### Fly.io
+
+Machines stop when idle by default. In `fly.toml`:
+
+```toml
+auto_stop_machines = false
+min_machines_running = 1
+```
+
+Then:
+
+```bash
+fly deploy
+```
+
+Also remove any `[http_service]` block — this bot doesn't need one.
+
+#### JustRunMy
+
+No sleep at all — it's container-based and always-on. Nothing to do. ✅
+
+#### Bot-Hosting.net · WispByte · Pella · Serv00 · VPS
+
+No sleep. They run a real process, not a request-triggered service. ✅
+
+> Bot-Hosting.net's free plan does require a **manual renewal every 4 days** —
+> that's account renewal, not process sleep. Panel me reminder laga lo.
+
+---
+
+### Quick decision table
+
+| Platform | Sleeps? | What to do |
+|---|---|---|
+| Bot-Hosting.net | ❌ | nothing (renew every 4 days) |
+| WispByte | ❌ | nothing |
+| Pella | ❌ | nothing |
+| JustRunMy | ❌ | nothing |
+| Serv00 | ❌ | use `tmux` (idle SSH gets killed, not the process) |
+| Oracle / VPS | ❌ | nothing |
+| **Render (free web)** | ✅ 15 min | `run.py` + pinger, or paid worker |
+| **Koyeb** | ✅ 1 hour | `run.py` + pinger, disable scale-to-zero |
+| **Railway (trial)** | ⚠️ | disable Serverless in settings |
+| **Heroku Eco** | ✅ 30 min | `python run.py` + pinger |
+| **Fly.io** | ✅ idle | `auto_stop_machines = false` |
 
 ---
 

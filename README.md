@@ -189,9 +189,24 @@ Step-by-step: **[DEPLOY.md](DEPLOY.md)** — setup, env vars, volumes, troublesh
 | `runtime.txt` | Python 3.12 pin (Nixpacks/Render) |
 | `Procfile` | Heroku / buildpack hosts |
 | `app.json` | One-click deploy metadata |
+| `run.py` | Keepalive launcher — stops free-tier sleep |
 | `.dockerignore` | Secrets + DB image me na jaye |
 
-### One-line run (kahin bhi)
+### Two start commands
+
+```bash
+python bot.py     # normal — any always-on host (VPS, panel, container)
+python run.py     # adds /health + self-ping → stops free-tier sleep
+```
+
+`run.py` is a launcher: it serves a health endpoint and pings its own public URL
+so Render / Koyeb / Heroku don't put the bot to sleep. **`bot.py` is untouched.**
+
+```ini
+KEEPALIVE_URL=https://your-app.onrender.com
+```
+
+### One-line run
 
 ```bash
 pip install -r requirements.txt && python bot.py
