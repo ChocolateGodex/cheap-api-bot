@@ -159,56 +159,42 @@ cheap-api-bot/
 
 ## 🖥 Deploy
 
-Har platform ke liye step-by-step guide: **[DEPLOY.md](DEPLOY.md)**
+**Full click-by-click guide for 11 platforms: [DEPLOY.md](DEPLOY.md)**
 
-| Platform | Free tier | Disk safe? | Guide |
+| Platform | Link | Free tier | Disk safe? |
 |---|---|---|---|
-| **Pella** | 100 MB RAM · 5 GB disk | ✅ | [DEPLOY.md#pella](DEPLOY.md#-pella) |
-| **WispByte** | 256 MB RAM · 1 GB disk | ✅ | [DEPLOY.md#wispbyte](DEPLOY.md#-wispbyte) |
-| **JustRunMy** | 0.25 GB RAM · always-on | ⚠️ backup | [DEPLOY.md#justrunmyapp](DEPLOY.md#-justrunmyapp) |
-| **Render** | worker (paid) + disk | ⚠️ needs paid disk | [DEPLOY.md#render](DEPLOY.md#-render) |
-| **Railway** | $5 credit | ✅ with volume | [DEPLOY.md#railway](DEPLOY.md#-railway) |
-| **VPS** | — | ✅ best | [DEPLOY.md#vps](DEPLOY.md#-vps-systemd) |
+| **Bot-Hosting.net** ⭐ | [bot-hosting.net](https://bot-hosting.net) | 256 MB · 512 MB disk | ✅ |
+| **WispByte** ⭐ | [wispbyte.com](https://wispbyte.com) | 256 MB · 1 GB | ✅ |
+| **Pella** | [pella.app](https://www.pella.app) | 100 MB · 5 GB | ✅ |
+| **JustRunMy** | [justrunmy.app](https://justrunmy.app) | 0.25 GB · always-on | ⚠️ backup |
+| **Leapcell** | [leapcell.io](https://leapcell.io) | 3 vCPU · 4 GB | ⚠️ check |
+| **Serv00** | [serv00.com](https://serv00.com) | 512 MB · 3 GB | ✅ |
+| **Railway** | [railway.com](https://railway.com) | $5 credit | ✅ w/ volume |
+| **Render** | [render.com](https://render.com) | worker (paid) | ⚠️ paid disk |
+| **Fly.io** | [fly.io](https://fly.io) | none (~$3/mo) | ✅ w/ volume |
+| **Heroku** | [heroku.com](https://heroku.com) | none (~$5/mo) | ❌ ephemeral |
+| **Oracle Cloud** 🏆 | [oracle.com/cloud/free](https://www.oracle.com/cloud/free/) | 4 ARM · 24 GB **free forever** | ✅ |
+| **Any VPS** | Hetzner · DO · Contabo | from €4/mo | ✅ |
+
+Step-by-step: **[DEPLOY.md](DEPLOY.md)** — setup, env vars, volumes, troubleshooting.
 
 ### Config files included
 
 | File | Kaam |
 |---|---|
-| `render.yaml` | Render blueprint — worker + 1 GB disk, auto-detected |
-| `railway.json` | Railway build/deploy config |
-| `Dockerfile` | Any Docker host (JustRunMy, Railway, VPS) |
-| `docker-compose.yml` | Local or VPS with a volume |
-| `runtime.txt` | Pins Python 3.12 for Nixpacks/Render |
-| `.dockerignore` | Keeps secrets + DB out of the image |
+| `render.yaml` | Render blueprint — worker + 1 GB disk |
+| `railway.json` | Railway build/deploy |
+| `Dockerfile` | Any Docker host + Fly.io |
+| `docker-compose.yml` | Local / VPS with volume |
+| `runtime.txt` | Python 3.12 pin (Nixpacks/Render) |
+| `Procfile` | Heroku / buildpack hosts |
+| `app.json` | One-click deploy metadata |
+| `.dockerignore` | Secrets + DB image me na jaye |
 
-### One-line run
+### One-line run (kahin bhi)
 
 ```bash
 pip install -r requirements.txt && python bot.py
-```
-
-### systemd (VPS)
-
-```ini
-[Unit]
-Description=Cheap API Bot
-After=network-online.target
-
-[Service]
-Type=simple
-User=ubuntu
-WorkingDirectory=/opt/cheapapi-bot
-EnvironmentFile=/opt/cheapapi-bot/.env
-ExecStart=/opt/cheapapi-bot/.venv/bin/python /opt/cheapapi-bot/bot.py
-Restart=always
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```bash
-sudo systemctl daemon-reload && sudo systemctl enable --now cheapapi-bot
 ```
 
 ---
