@@ -6204,6 +6204,54 @@ def get_available_countries() -> list:
 
     return result
 
+async def live_countries_for_shop() -> list:
+    listing = await cheap_countries()
+    if listing.get("ok"):
+        out = []
+        for c in (listing.get("countries") or []):
+            code = str(c.get("iso2") or c.get("code") or "").upper()
+            stock = int(c.get("stock") or c.get("count") or 0)
+            if not code or stock <= 0:
+                continue
+            out.append({
+                "country": code,
+                "code": code,
+                "iso2": code,
+                "name": c.get("name") or code,
+                "flag": c.get("flag") or "\U0001F30D",
+                "price": float(c.get("price") or 0),
+                "stock": stock,
+            })
+        if out:
+            out.sort(key=lambda x: (x["price"], -x["stock"]))
+            return out
+    return get_available_countries()
+
+
+async def live_scam_fake_countries() -> list:
+    listing = await cheap_countries()
+    if listing.get("ok"):
+        out = []
+        for c in (listing.get("countries") or []):
+            code = str(c.get("iso2") or c.get("code") or "").upper()
+            stock = int(c.get("stock") or c.get("count") or 0)
+            if not code or stock <= 0:
+                continue
+            out.append({
+                "country": code,
+                "code": code,
+                "iso2": code,
+                "name": c.get("name") or code,
+                "flag": c.get("flag") or "\U0001F30D",
+                "price": float(c.get("price") or 0),
+                "stock": stock,
+            })
+        if out:
+            out.sort(key=lambda x: (x["price"], -x["stock"]))
+            return out
+    return get_available_countries()
+
+
 def get_all_stock_countries() -> list:
     conn = get_db()
     cursor = conn.cursor()
@@ -7937,7 +7985,7 @@ async def command_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if command == "buy":
 
-        countries = get_available_countries()
+        countries = await live_countries_for_shop()
         if not countries:
             await update.message.reply_text(
                 f"{divider()}\n📦 <b>STOCK STATUS</b>\n{divider()}\n\n"
@@ -8297,7 +8345,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 page = int(data.split("_")[1])
             except Exception:
                 page = 1
-        countries = get_available_countries()
+        countries = await live_countries_for_shop()
         if not countries:
             await safe_edit_or_reply(
                 query,
@@ -11155,7 +11203,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             page = int(data.split("_", 1)[1])
         except Exception:
             page = 1
-        countries = get_available_countries()
+        countries = await live_scam_fake_countries()
         if not countries:
             await safe_edit_or_reply(
                 query,
@@ -12904,8 +12952,8 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if data.startswith("cty_"):
-        country = data[4:].strip()
-        if not country:
+        country = data[4:].strip().upper()
+        if not country or not country.isalpha() or len(country) > 3:
             await safe_edit_or_reply(
                 query,
                 "❌ Invalid country selection.",
@@ -12915,42 +12963,60 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 ]),
             )
             return
-        try:
+
+        await safe_answer_callback(query)
+        await safe_edit_or_reply(
+            query,
+            f"{divider()}\n{country_flag(country)} <b>{country}</b>\n{divider()}\n\n"
+            f"⏳ <i>Loading live stock…</i>",
+            InlineKeyboardMarkup([[btn("« Back", "shop", style="primary")]]),
+        )
+
+        cat = "phishing"
+        filters = capi_base_filters(cat, {})
+        search = await cheap_search_accounts(country, page=1, filters=filters)
+        items = (search.get("items") or []) if search.get("ok") else []
+
+        if not items:
             tiers = get_account_age_tiers(country)
-        except Exception as e:
-            logger.error("get_account_age_tiers failed for %s: %s", country, e)
+            if tiers and sum(int(x.get("stock") or 0) for x in tiers) > 0:
+                await safe_edit_or_reply(
+                    query,
+                    f"{divider()}\n{country_flag(country)} <b>{country} — SELECT QUALITY</b>\n{divider()}\n\n"
+                    f"⏳ <i>Older accounts = more trusted & longer lasting.</i>\n"
+                    f"👇 <i>Choose account age:</i>",
+                    age_tiers_kb(country, tiers),
+                )
+                return
             await safe_edit_or_reply(
                 query,
-                "❌ Could not load stock for this country. Please try again.",
+                f"{divider()}\n"
+                f"❌ <b>No {country} accounts available right now.</b>\n"
+                f"💡 Try another country or check back soon!",
                 InlineKeyboardMarkup([
-                    [btn("🛒 Browse Shop", "shop", style="success")],
+                    [btn("🔄 Retry", f"cty_{country}", style="success")],
+                    [btn("🛒 Browse Shop", "shop", style="primary")],
                     [btn("🏠 Home", "menu", style="primary")],
                 ]),
             )
             return
 
-        if not tiers or all(t["stock"] == 0 for t in tiers):
-            await safe_edit_or_reply(
-                query,
-                f"{divider()}\n🟥 <b>OUT OF STOCK</b>\n{divider()}\n\n"
-                f"❌ No {country} accounts available right now.\n"
-                f"💡 Try another country or check back soon!",
-                InlineKeyboardMarkup([
-                    [btn("🛒 Browse Shop", "shop", style="success")],
-                    [btn("🏠 Home", "menu", style="primary")],
-                ])
-            )
-            return
+        _cap = int(globals().get("CHEAP_MAX_OFFERS_PER_COUNTRY") or 18)
+        items = items[:_cap]
+        context.user_data["capi_items"] = items
+        context.user_data["capi_cat"] = cat
 
-        flag = country_flag(country)
-        msg = (
-            f"{divider()}\n"
-            f"{flag} <b>{country.upper()} — SELECT QUALITY</b>\n"
-            f"{divider()}\n\n"
-            f"⏳ <i>Older accounts = more trusted &amp; longer lasting.</i>\n"
-            f"👇 <i>Choose account age:</i>"
+        cname = country
+        for c in (context.user_data.get("capi_countries") or []):
+            if str(c.get("code") or "").upper() == country:
+                cname = c.get("name") or country
+                break
+
+        msg, kb = build_capi_accounts_grid_kb(
+            items, cat, country, country_name=cname, page=1,
+            filters={}, has_more=bool(search.get("has_more")),
         )
-        await safe_edit_or_reply(query, msg, age_tiers_kb(country, tiers))
+        await safe_edit_or_reply(query, msg, kb)
         return
 
     if data.startswith("age_"):
