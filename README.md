@@ -157,19 +157,49 @@ cheap-api-bot/
 
 ---
 
-## 🖥 Server deploy (systemd)
+## 🖥 Deploy
+
+Har platform ke liye step-by-step guide: **[DEPLOY.md](DEPLOY.md)**
+
+| Platform | Free tier | Disk safe? | Guide |
+|---|---|---|---|
+| **Pella** | 100 MB RAM · 5 GB disk | ✅ | [DEPLOY.md#pella](DEPLOY.md#-pella) |
+| **WispByte** | 256 MB RAM · 1 GB disk | ✅ | [DEPLOY.md#wispbyte](DEPLOY.md#-wispbyte) |
+| **JustRunMy** | 0.25 GB RAM · always-on | ⚠️ backup | [DEPLOY.md#justrunmyapp](DEPLOY.md#-justrunmyapp) |
+| **Render** | worker (paid) + disk | ⚠️ needs paid disk | [DEPLOY.md#render](DEPLOY.md#-render) |
+| **Railway** | $5 credit | ✅ with volume | [DEPLOY.md#railway](DEPLOY.md#-railway) |
+| **VPS** | — | ✅ best | [DEPLOY.md#vps](DEPLOY.md#-vps-systemd) |
+
+### Config files included
+
+| File | Kaam |
+|---|---|
+| `render.yaml` | Render blueprint — worker + 1 GB disk, auto-detected |
+| `railway.json` | Railway build/deploy config |
+| `Dockerfile` | Any Docker host (JustRunMy, Railway, VPS) |
+| `docker-compose.yml` | Local or VPS with a volume |
+| `runtime.txt` | Pins Python 3.12 for Nixpacks/Render |
+| `.dockerignore` | Keeps secrets + DB out of the image |
+
+### One-line run
+
+```bash
+pip install -r requirements.txt && python bot.py
+```
+
+### systemd (VPS)
 
 ```ini
-# /etc/systemd/system/cheapapi-bot.service
 [Unit]
-Description=Cheap API Telegram Bot
+Description=Cheap API Bot
 After=network-online.target
 
 [Service]
 Type=simple
 User=ubuntu
 WorkingDirectory=/opt/cheapapi-bot
-ExecStart=/usr/bin/python3 /opt/cheapapi-bot/bot.py
+EnvironmentFile=/opt/cheapapi-bot/.env
+ExecStart=/opt/cheapapi-bot/.venv/bin/python /opt/cheapapi-bot/bot.py
 Restart=always
 RestartSec=10
 
@@ -177,12 +207,8 @@ RestartSec=10
 WantedBy=multi-user.target
 ```
 
-Agar `.env` use kar rahe ho to `EnvironmentFile=/opt/cheapapi-bot/.env` add karo.
-
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now cheapapi-bot
-sudo journalctl -u cheapapi-bot -f
+sudo systemctl daemon-reload && sudo systemctl enable --now cheapapi-bot
 ```
 
 ---

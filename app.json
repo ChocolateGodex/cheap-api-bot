@@ -1,0 +1,17 @@
+{
+  "name": "Cheap API Bot",
+  "description": "Telegram account shop bot — reseller stock, UPI wallet, instant delivery.",
+  "repository": "https://github.com/ChocolateGodex/cheap-api-bot",
+  "logo": "https://raw.githubusercontent.com/ChocolateGodex/cheap-api-bot/main/assets/logo.png",
+  "keywords": ["telegram", "bot", "telegram-bot", "python", "shop", "upi"],
+  "env": {
+    "BOT_TOKEN":         { "description": "Bot token from @BotFather",        "required": true },
+    "CHEAP_API_KEY":     { "description": "Cheap API key (sk_live_...)",      "required": true },
+    "ADMIN_IDS":         { "description": "Your Telegram user id(s), comma separated", "required": true },
+    "UPI_ID":            { "description": "UPI id for payments",              "required": false },
+    "UPI_NAME":          { "description": "UPI account holder name",          "required": false },
+    "SUPPORT_USERNAME":  { "description": "Support handle, e.g. @mysupport",  "required": false },
+    "CHANNEL_USERNAME":  { "description": "Force-join channel, e.g. @mychannel", "required": false }
+  },
+  "formation": { "worker": { "quantity": 1, "size": "basic" } }
+}

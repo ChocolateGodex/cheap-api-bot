@@ -1,0 +1,43 @@
+# Render blueprint — worker service (no HTTP port, never idles)
+# Docs: DEPLOY.md → Render
+#
+# NOTE: Render free web services sleep after 15 min and lose the filesystem on
+# every deploy. This config uses `type: worker` (paid) plus a 1 GB disk so the
+# SQLite database survives. Without the disk, user balances are lost on deploy.
+
+services:
+  - type: worker
+    name: cheap-api-bot
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    autoDeploy: true
+
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.0"
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      # point SQLite at the mounted disk
+      - key: DB_PATH
+        value: /var/data/cheapapi_bot.db
+
+      # secrets — set these in the Render dashboard, never commit them
+      - key: BOT_TOKEN
+        sync: false
+      - key: CHEAP_API_KEY
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: UPI_ID
+        sync: false
+      - key: UPI_NAME
+        sync: false
+      - key: SUPPORT_USERNAME
+        sync: false
+
+    disk:
+      name: bot-data
+      mountPath: /var/data
+      sizeGB: 1
