@@ -3126,53 +3126,57 @@ def _cheap_parse_filters_token(token: str) -> dict:
     return f
 
 def build_cheap_countries_kb(countries: list, page: int = 1):
-    page_size = CHEAP_COUNTRIES_PAGE_SIZE
-    items_all = list(countries or [])
-    total = len(items_all)
-    total_pages = max(1, (total + page_size - 1) // page_size) if total else 1
-    page = max(1, min(int(page or 1), total_pages))
-    start = (page - 1) * page_size
-    items = items_all[start:start + page_size]
+    try:
+        page_size = CHEAP_COUNTRIES_PAGE_SIZE
+        items_all = list(countries or [])
+        total = len(items_all)
+        total_pages = max(1, (total + page_size - 1) // page_size) if total else 1
+        page = max(1, min(int(page or 1), total_pages))
+        start = (page - 1) * page_size
+        items = items_all[start:start + page_size]
 
-    rows = []
-    row = []
-    for c in items:
-        code = str(c.get("code") or "").upper()
-        flag = c.get("flag") or iso_flag(code)
-        name = (c.get("name") or code)[:18]
-        label = f"{flag} {code}"[:40]
-        row.append(btn(label, f"capi_c_{code}", style="success"))
-        if len(row) == 2:
+        rows = []
+        row = []
+        for c in items:
+            code = str(c.get("code") or "").upper()
+            flag = c.get("flag") or iso_flag(code)
+            name = (c.get("name") or code)[:18]
+            label = f"{flag} {code}"[:40]
+            row.append(btn(label, f"capi_c_{code}", style="success"))
+            if len(row) == 2:
+                rows.append(row)
+                row = []
+        if row:
             rows.append(row)
-            row = []
-    if row:
-        rows.append(row)
 
-    nav = []
-    if page > 1:
-        nav.append(btn("« Prev", f"capi_page_{page - 1}", style="primary"))
-    nav.append(btn(f"• {page}/{total_pages} •", "noop", style="primary"))
-    if page < total_pages:
-        nav.append(btn("Next »", f"capi_page_{page + 1}", style="primary"))
-    if nav:
-        rows.append(nav)
-    rows.append([
-        btn("🔄 Refresh", "tg_accounts", style="success"),
-        btn("← Back", "shop", style="primary"),
-    ])
+        nav = []
+        if page > 1:
+            nav.append(btn("« Prev", f"capi_page_{page - 1}", style="primary"))
+        nav.append(btn(f"• {page}/{total_pages} •", "noop", style="primary"))
+        if page < total_pages:
+            nav.append(btn("Next »", f"capi_page_{page + 1}", style="primary"))
+        if nav:
+            rows.append(nav)
+        rows.append([
+            btn("🔄 Refresh", "tg_accounts", style="success"),
+            btn("← Back", "shop", style="primary"),
+        ])
 
-    msg = (
-        f"{divider()}\n"
-        f"📱 <b>TG ACCOUNTS</b>\n"
-        f"{divider()}\n\n"
-        f"📦 <b>{total}</b> countries with stock\n"
-        f"↕️ Sorted after select · <b>Low → High</b>\n"
-        f"🖱 Filters available per country\n"
-        f"⚡ Instant phone · OTP via bot\n"
-        f"♾ <i>Buy at your own risk. No refunds.</i>\n\n"
-        f"👇 <i>Select a country:</i>"
-    )
-    return msg, InlineKeyboardMarkup(rows)
+        msg = (
+            f"{divider()}\n"
+            f"📱 <b>TG ACCOUNTS</b>\n"
+            f"{divider()}\n\n"
+            f"📦 <b>{total}</b> countries with stock\n"
+            f"↕️ Sorted after select · <b>Low → High</b>\n"
+            f"🖱 Filters available per country\n"
+            f"⚡ Instant phone · OTP via bot\n"
+            f"♾ <i>Buy at your own risk. No refunds.</i>\n\n"
+            f"👇 <i>Select a country:</i>"
+        )
+        return msg, InlineKeyboardMarkup(rows)
+    except Exception as _e_build_cheap_countries_kb:
+        logger.error("build_cheap_countries_kb failed (using fallback): %s", _e_build_cheap_countries_kb)
+        return []
 
 def build_cheap_accounts_kb(
     items: list,
@@ -3182,62 +3186,66 @@ def build_cheap_accounts_kb(
     has_more: bool = False,
     total=None,
 ):
-    filters = filters or {}
-    ftok = _cheap_filters_token(filters)
-    page_size = CHEAP_ACCOUNTS_PAGE_SIZE
-    items_all = list(items or [])
+    try:
+        filters = filters or {}
+        ftok = _cheap_filters_token(filters)
+        page_size = CHEAP_ACCOUNTS_PAGE_SIZE
+        items_all = list(items or [])
 
-    total_local = len(items_all)
-    total_pages = max(1, (total_local + page_size - 1) // page_size) if total_local else 1
-    page = max(1, min(int(page or 1), total_pages))
-    start = (page - 1) * page_size
-    slice_items = items_all[start:start + page_size]
+        total_local = len(items_all)
+        total_pages = max(1, (total_local + page_size - 1) // page_size) if total_local else 1
+        page = max(1, min(int(page or 1), total_pages))
+        start = (page - 1) * page_size
+        slice_items = items_all[start:start + page_size]
 
-    flag = iso_flag(to_iso2(country)) if to_iso2(country) else "🌍"
-    rows = []
-    for it in slice_items:
-        spam = str(it.get("spam") or "?").lower()
-        prem = str(it.get("premium") or "no").lower()
-        origin = (it.get("origin_label") or it.get("origin") or "—")[:10]
-        spam_tag = "🚫" if spam == "yes" else ("✅" if spam == "no" else "❔")
-        prem_tag = "⭐" if prem in ("yes", "1", "true") else ""
-        price = float(it.get("price") or 0)
-        label = f"{spam_tag}{prem_tag} {fmt_price(price)} · {origin}"[:60]
-        rows.append([btn(label, f"capi_a_{it['id']}", style="success")])
+        flag = iso_flag(to_iso2(country)) if to_iso2(country) else "🌍"
+        rows = []
+        for it in slice_items:
+            spam = str(it.get("spam") or "?").lower()
+            prem = str(it.get("premium") or "no").lower()
+            origin = (it.get("origin_label") or it.get("origin") or "—")[:10]
+            spam_tag = "🚫" if spam == "yes" else ("✅" if spam == "no" else "❔")
+            prem_tag = "⭐" if prem in ("yes", "1", "true") else ""
+            price = float(it.get("price") or 0)
+            label = f"{spam_tag}{prem_tag} {fmt_price(price)} · {origin}"[:60]
+            rows.append([btn(label, f"capi_a_{it['id']}", style="success")])
 
-    nav = []
-    if page > 1:
-        nav.append(btn("« Prev", f"capi_ap_{country}_{page - 1}_{ftok}", style="primary"))
-    nav.append(btn(f"• {page}/{total_pages} •", "noop", style="primary"))
-    if page < total_pages or has_more:
-        nav.append(btn("Next »", f"capi_ap_{country}_{page + 1}_{ftok}", style="primary"))
-    if nav:
-        rows.append(nav)
+        nav = []
+        if page > 1:
+            nav.append(btn("« Prev", f"capi_ap_{country}_{page - 1}_{ftok}", style="primary"))
+        nav.append(btn(f"• {page}/{total_pages} •", "noop", style="primary"))
+        if page < total_pages or has_more:
+            nav.append(btn("Next »", f"capi_ap_{country}_{page + 1}_{ftok}", style="primary"))
+        if nav:
+            rows.append(nav)
 
-    spam_l = str(filters.get("spam") or "any")
-    prem_l = str(filters.get("premium") or "any")
-    filter_hint = ""
-    if spam_l != "any" or prem_l != "any" or filters.get("origin") or filters.get("nsb"):
-        filter_hint = " ●"
+        spam_l = str(filters.get("spam") or "any")
+        prem_l = str(filters.get("premium") or "any")
+        filter_hint = ""
+        if spam_l != "any" or prem_l != "any" or filters.get("origin") or filters.get("nsb"):
+            filter_hint = " ●"
 
-    rows.append([
-        btn(f"🖱 Filters{filter_hint}", f"capi_filt_{country}_{ftok}", style="primary"),
-        btn("🔄 Refresh", f"capi_ap_{country}_1_{ftok}", style="success"),
-    ])
-    rows.append([btn("← Countries", "tg_accounts", style="primary")])
+        rows.append([
+            btn(f"🖱 Filters{filter_hint}", f"capi_filt_{country}_{ftok}", style="primary"),
+            btn("🔄 Refresh", f"capi_ap_{country}_1_{ftok}", style="success"),
+        ])
+        rows.append([btn("← Countries", "tg_accounts", style="primary")])
 
-    shown_total = total if total is not None else total_local
-    msg = (
-        f"{divider()}\n"
-        f"📱 <b>TG ACCOUNTS</b> — {flag} <b>{html.escape(country)}</b>\n"
-        f"{divider()}\n\n"
-        f"📦 Showing <b>{total_local}</b> · total ~{shown_total}\n"
-        f"↕️ Sorted · <b>Cheap → High</b>\n"
-        f"✅ = no spam · 🚫 = spam · ⭐ = premium\n"
-        f"♾ <i>Buy at your own risk. No refunds.</i>\n\n"
-        f"👇 <i>Select an account:</i>"
-    )
-    return msg, InlineKeyboardMarkup(rows)
+        shown_total = total if total is not None else total_local
+        msg = (
+            f"{divider()}\n"
+            f"📱 <b>TG ACCOUNTS</b> — {flag} <b>{html.escape(country)}</b>\n"
+            f"{divider()}\n\n"
+            f"📦 Showing <b>{total_local}</b> · total ~{shown_total}\n"
+            f"↕️ Sorted · <b>Cheap → High</b>\n"
+            f"✅ = no spam · 🚫 = spam · ⭐ = premium\n"
+            f"♾ <i>Buy at your own risk. No refunds.</i>\n\n"
+            f"👇 <i>Select an account:</i>"
+        )
+        return msg, InlineKeyboardMarkup(rows)
+    except Exception as _e_build_cheap_accounts_kb:
+        logger.error("build_cheap_accounts_kb failed (using fallback): %s", _e_build_cheap_accounts_kb)
+        return []
 
 def build_cheap_filter_kb(country: str, filters: dict = None) -> tuple:
     filters = dict(filters or {})
@@ -6179,30 +6187,34 @@ def country_off(country: str) -> bool:
     return get_setting(f"off:{country.lower()}", "0") == "1"
 
 def get_available_countries() -> list:
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT country, flag_emoji, MIN(price) as price, COUNT(*) as stock
-        FROM tg_accounts
-        WHERE is_sold = 0
-        GROUP BY country
-        HAVING stock > 0
-    """)
-    rows = cursor.fetchall()
-    conn.close()
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT country, flag_emoji, MIN(price) as price, COUNT(*) as stock
+            FROM tg_accounts
+            WHERE is_sold = 0
+            GROUP BY country
+            HAVING stock > 0
+        """)
+        rows = cursor.fetchall()
+        conn.close()
 
-    result = []
-    for r in rows:
-        if get_setting(f"off:{r['country'].lower()}", "0") == "1":
-            continue
-        result.append({
-            "country": r["country"],
-            "flag": r["flag_emoji"] or "🌍",
-            "price": int(r["price"]),
-            "stock": r["stock"]
-        })
+        result = []
+        for r in rows:
+            if get_setting(f"off:{r['country'].lower()}", "0") == "1":
+                continue
+            result.append({
+                "country": r["country"],
+                "flag": r["flag_emoji"] or "🌍",
+                "price": int(r["price"]),
+                "stock": r["stock"]
+            })
 
-    return result
+        return result
+    except Exception as _e_get_available_countries:
+        logger.error("get_available_countries failed (using fallback): %s", _e_get_available_countries)
+        return []
 
 async def live_countries_for_shop() -> list:
     listing = await cheap_countries()
@@ -6253,30 +6265,34 @@ async def live_scam_fake_countries() -> list:
 
 
 def get_all_stock_countries() -> list:
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT country, flag_emoji, MIN(price) as price, COUNT(*) as stock
-        FROM tg_accounts WHERE is_sold = 0
-        GROUP BY country ORDER BY stock DESC
-    """)
-    rows = cursor.fetchall()
-    conn.close()
-    out = []
-    seen = set()
-    for r in rows:
-        seen.add(r["country"].lower())
-        out.append({
-            "country": r["country"], "flag": r["flag_emoji"] or country_flag(r["country"]),
-            "price": int(r["price"]), "stock": r["stock"], "off": country_off(r["country"]),
-        })
-    for k in get_all_settings_keys():
-        if k.startswith("off:"):
-            name = k[4:]
-            if name not in seen:
-                out.append({"country": name.capitalize(), "flag": country_flag(name),
-                            "price": 0, "stock": 0, "off": True})
-    return out
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT country, flag_emoji, MIN(price) as price, COUNT(*) as stock
+            FROM tg_accounts WHERE is_sold = 0
+            GROUP BY country ORDER BY stock DESC
+        """)
+        rows = cursor.fetchall()
+        conn.close()
+        out = []
+        seen = set()
+        for r in rows:
+            seen.add(r["country"].lower())
+            out.append({
+                "country": r["country"], "flag": r["flag_emoji"] or country_flag(r["country"]),
+                "price": int(r["price"]), "stock": r["stock"], "off": country_off(r["country"]),
+            })
+        for k in get_all_settings_keys():
+            if k.startswith("off:"):
+                name = k[4:]
+                if name not in seen:
+                    out.append({"country": name.capitalize(), "flag": country_flag(name),
+                                "price": 0, "stock": 0, "off": True})
+        return out
+    except Exception as _e_get_all_stock_countries:
+        logger.error("get_all_stock_countries failed (using fallback): %s", _e_get_all_stock_countries)
+        return []
 
 def get_all_settings_keys() -> list:
     conn = get_db()
@@ -6287,44 +6303,52 @@ def get_all_settings_keys() -> list:
     return keys
 
 def get_account_for_country_age(country: str, age_months: int) -> Optional[dict]:
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT * FROM tg_accounts
-        WHERE country LIKE ? AND age_months = ? AND is_sold = 0
-        ORDER BY id ASC LIMIT 1
-    """, (f"{country}%", age_months))
-    row = cursor.fetchone()
-    conn.close()
-    return dict(row) if row else None
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT * FROM tg_accounts
+            WHERE country LIKE ? AND age_months = ? AND is_sold = 0
+            ORDER BY id ASC LIMIT 1
+        """, (f"{country}%", age_months))
+        row = cursor.fetchone()
+        conn.close()
+        return dict(row) if row else None
+    except Exception as _e_get_account_for_country_age:
+        logger.error("get_account_for_country_age failed (using fallback): %s", _e_get_account_for_country_age)
+        return None
 
 def get_account_age_tiers(country: str) -> list:
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT age_months, MIN(price) as price, COUNT(*) as stock
-        FROM tg_accounts
-        WHERE country LIKE ? AND is_sold = 0
-        GROUP BY age_months
-        ORDER BY age_months ASC
-    """, (f"{country}%",))
-    rows = cursor.fetchall()
-    conn.close()
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT age_months, MIN(price) as price, COUNT(*) as stock
+            FROM tg_accounts
+            WHERE country LIKE ? AND is_sold = 0
+            GROUP BY age_months
+            ORDER BY age_months ASC
+        """, (f"{country}%",))
+        rows = cursor.fetchall()
+        conn.close()
 
-    tiers = []
-    for r in rows:
-        am = r["age_months"]
-        tiers.append({"age": am, "label": get_age_label(am), "price": int(r["price"]), "stock": r["stock"]})
+        tiers = []
+        for r in rows:
+            am = r["age_months"]
+            tiers.append({"age": am, "label": get_age_label(am), "price": int(r["price"]), "stock": r["stock"]})
 
-    if not tiers:
-        tiers = [
-            {"age": 0, "label": "🌱 Fresh (0-1 Month)", "price": 25, "stock": 0},
-            {"age": 1, "label": "⏳ 1 Month (Aged)", "price": 30, "stock": 0},
-            {"age": 2, "label": "⏳ 2 Months (Aged)", "price": 35, "stock": 0},
-            {"age": 6, "label": "🏆 6 Months (Aged)", "price": 45, "stock": 0},
-            {"age": 12, "label": "👑 1 Year (Aged)", "price": 60, "stock": 0},
-        ]
-    return tiers
+        if not tiers:
+            tiers = [
+                {"age": 0, "label": "🌱 Fresh (0-1 Month)", "price": 25, "stock": 0},
+                {"age": 1, "label": "⏳ 1 Month (Aged)", "price": 30, "stock": 0},
+                {"age": 2, "label": "⏳ 2 Months (Aged)", "price": 35, "stock": 0},
+                {"age": 6, "label": "🏆 6 Months (Aged)", "price": 45, "stock": 0},
+                {"age": 12, "label": "👑 1 Year (Aged)", "price": 60, "stock": 0},
+            ]
+        return tiers
+    except Exception as _e_get_account_age_tiers:
+        logger.error("get_account_age_tiers failed (using fallback): %s", _e_get_account_age_tiers)
+        return []
 
 def generate_qr(upi: str, amount: float, code: str):
 
@@ -6924,36 +6948,48 @@ def session_is_fake(session_string: str) -> bool:
     return (session_string or "").startswith(SESSION_FAKE_PREFIX)
 
 def session_stats() -> dict:
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("SELECT COUNT(*) FROM tg_accounts");            total = c.fetchone()[0]
-    c.execute("SELECT COUNT(*) FROM tg_accounts WHERE is_sold = 0");  unsold = c.fetchone()[0]
-    c.execute("SELECT COUNT(*) FROM tg_accounts WHERE is_sold = 1");  sold = c.fetchone()[0]
-    c.execute("SELECT COUNT(*) FROM tg_accounts WHERE is_monitoring = 1"); monitored = c.fetchone()[0]
-    c.execute("SELECT COUNT(*) FROM tg_accounts WHERE is_monitoring = 2"); dead = c.fetchone()[0]
-    c.execute("SELECT COUNT(*) FROM tg_accounts WHERE is_logged_in = 1");  logged = c.fetchone()[0]
-    c.execute("SELECT COUNT(*) FROM tg_accounts WHERE has_2fa = 1");       with2fa = c.fetchone()[0]
-    conn.close()
-    return {"total": total, "unsold": unsold, "sold": sold, "monitored": monitored,
-            "dead": dead, "logged": logged, "with2fa": with2fa,
-            "live_clients": len(_active_clients)}
+    try:
+        conn = get_db()
+        c = conn.cursor()
+        c.execute("SELECT COUNT(*) FROM tg_accounts");            total = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM tg_accounts WHERE is_sold = 0");  unsold = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM tg_accounts WHERE is_sold = 1");  sold = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM tg_accounts WHERE is_monitoring = 1"); monitored = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM tg_accounts WHERE is_monitoring = 2"); dead = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM tg_accounts WHERE is_logged_in = 1");  logged = c.fetchone()[0]
+        c.execute("SELECT COUNT(*) FROM tg_accounts WHERE has_2fa = 1");       with2fa = c.fetchone()[0]
+        conn.close()
+        return {"total": total, "unsold": unsold, "sold": sold, "monitored": monitored,
+                "dead": dead, "logged": logged, "with2fa": with2fa,
+                "live_clients": len(_active_clients)}
+    except Exception as _e_session_stats:
+        logger.error("session_stats failed (using fallback): %s", _e_session_stats)
+        return {"total":0,"unsold":0,"sold":0,"monitored":0,"dead":0,"logged":0,"with2fa":0,"live_clients":len(_active_clients)}
 
 def get_account_by_id(acc_id: int):
-    conn = get_db()
-    row = conn.execute("SELECT * FROM tg_accounts WHERE id = ?", (acc_id,)).fetchone()
-    conn.close()
-    return dict(row) if row else None
+    try:
+        conn = get_db()
+        row = conn.execute("SELECT * FROM tg_accounts WHERE id = ?", (acc_id,)).fetchone()
+        conn.close()
+        return dict(row) if row else None
+    except Exception as _e_get_account_by_id:
+        logger.error("get_account_by_id failed (using fallback): %s", _e_get_account_by_id)
+        return None
 
 def sold_sessions_page(page: int, per_page: int = 8):
-    conn = get_db()
-    rows = conn.execute("""
-        SELECT id, phone, country, flag_emoji, price, is_monitoring, is_logged_in,
-               otp_count, sold_to, session_string
-        FROM tg_accounts WHERE is_sold = 1 ORDER BY id DESC LIMIT ? OFFSET ?
-    """, (per_page, (page - 1) * per_page)).fetchall()
-    total = conn.execute("SELECT COUNT(*) FROM tg_accounts WHERE is_sold = 1").fetchone()[0]
-    conn.close()
-    return [dict(r) for r in rows], total
+    try:
+        conn = get_db()
+        rows = conn.execute("""
+            SELECT id, phone, country, flag_emoji, price, is_monitoring, is_logged_in,
+                   otp_count, sold_to, session_string
+            FROM tg_accounts WHERE is_sold = 1 ORDER BY id DESC LIMIT ? OFFSET ?
+        """, (per_page, (page - 1) * per_page)).fetchall()
+        total = conn.execute("SELECT COUNT(*) FROM tg_accounts WHERE is_sold = 1").fetchone()[0]
+        conn.close()
+        return [dict(r) for r in rows], total
+    except Exception as _e_sold_sessions_page:
+        logger.error("sold_sessions_page failed (using fallback): %s", _e_sold_sessions_page)
+        return []
 
 def guide_pages() -> list:
     return [
